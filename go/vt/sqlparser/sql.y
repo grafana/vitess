@@ -447,7 +447,7 @@ func tryCastStatement(v interface{}) Statement {
 %type <val> numeric_col_id sql_id reserved_sql_id col_alias as_ci_opt using_opt existing_window_name_opt
 %type <val> reserved_sql_id_list
 %type <val> charset_value
-%type <val> table_id reserved_table_id table_alias
+%type <val> table_id reserved_table_id table_alias delete_table_alias_opt
 %type <val> charset underscore_charsets
 %type <val> show_session_or_global
 %type <val> convert_type
@@ -1028,23 +1028,24 @@ update_statement:
   }
 
 delete_statement:
-  with_clause_opt DELETE comment_opt FROM table_name opt_partition_clause where_expression_opt order_by_opt limit_opt
+  with_clause_opt DELETE comment_opt FROM table_name delete_table_alias_opt opt_partition_clause where_expression_opt order_by_opt limit_opt
   {
     tableName := $5.(TableName)
     delete := &Delete{
 	Comments: Comments($3.(Comments)),
 	TableExprs: TableExprs{&AliasedTableExpr{
 	  Expr: tableName,
+	  As: $6.(TableIdent),
 	  Auth: AuthInformation{
             AuthType: AuthType_DELETE,
             TargetType: AuthTargetType_SingleTableIdentifier,
             TargetNames: []string{tableName.DbQualifier.String(), tableName.Name.String()},
           },
 	}},
-	Partitions: $6.(Partitions),
-	Where: NewWhere(WhereStr, tryCastExpr($7)),
-	OrderBy: $8.(OrderBy),
-	Limit: $9.(*Limit),
+	Partitions: $7.(Partitions),
+	Where: NewWhere(WhereStr, tryCastExpr($8)),
+	OrderBy: $9.(OrderBy),
+	Limit: $10.(*Limit),
     }
     with := $1.(*With)
     handleCTEAuth(delete, with)
@@ -1095,6 +1096,15 @@ delete_statement:
     handleCTEAuth(delete, with)
     delete.With = with
     $$ = delete
+  }
+
+delete_table_alias_opt:
+  {
+    $$ = TableIdent{}
+  }
+| as_opt table_alias
+  {
+    $$ = $2.(TableIdent)
   }
 
 from_or_using:
